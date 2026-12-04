@@ -17,7 +17,7 @@ const CATS = ["Semua","Kaos","Lengan Panjang","Hoodie"];
 const FREE_SHIP_MIN = 500000;
 // Saat lokal, gunakan localhost. Setelah backend online, isi URL Render di bawah ini.
 // Contoh: https://nusawear-api.onrender.com (tanpa garis miring di akhir)
-const BACKEND_ONLINE_URL = "https://GANTI-DENGAN-URL-BACKEND.onrender.com";
+const BACKEND_ONLINE_URL = "https://105841120125-a11y.github.io/web_rpl/";
 const IS_LOCAL = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 const API_URL = (window.NUSA_API_URL || (IS_LOCAL
   ? "http://127.0.0.1:8000"
