@@ -1,45 +1,57 @@
 import asyncio
-import random
+import os
 import sqlite3
-from contextlib import asynccontextmanager
+import uuid
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-DB_PATH = Path(__file__).with_name("nusawear_sukses.db")
+# Render menyediakan PORT secara otomatis. Database SQLite disimpan di folder aplikasi.
+DB_PATH = Path(os.getenv("DB_PATH", Path(__file__).with_name("nusawear_sukses.db")))
+WORKER_COUNT = int(os.getenv("WORKER_COUNT", "4"))
+QUEUE_LIMIT = int(os.getenv("QUEUE_LIMIT", "2000"))
 order_queue = None
-WORKER_COUNT = 4
 
 
 class OrderReq(BaseModel):
-    user: str
+    user: str = Field(min_length=1, max_length=120)
     total: int = Field(ge=0)
-    items: list
+    items: list = Field(min_length=1)
 
 
-def get_db():
+@contextmanager
+def db_connection():
+    """Membuka koneksi SQLite dan selalu menutupnya setelah transaksi."""
     conn = sqlite3.connect(DB_PATH, timeout=30.0)
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA busy_timeout=30000;")
-    return conn
+    conn.execute("PRAGMA busy_timeout=30000")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
-    with get_db() as conn:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with db_connection() as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute(
-            "CREATE TABLE IF NOT EXISTS produk (id INTEGER PRIMARY KEY, stok INTEGER NOT NULL)"
+            "CREATE TABLE IF NOT EXISTS produk (id INTEGER PRIMARY KEY, stok INTEGER NOT NULL CHECK(stok >= 0))"
         )
         conn.execute(
-            "INSERT INTO produk (id, stok) VALUES (1, 1000) "
-            "ON CONFLICT(id) DO NOTHING"
+            "INSERT INTO produk (id, stok) VALUES (1, 1000) ON CONFLICT(id) DO NOTHING"
         )
 
 
 def process_order():
-    # Satu perintah UPDATE bersyarat membuat pengurangan stok bersifat atomik.
-    with get_db() as conn:
+    # Stok ini adalah stok simulasi bersama untuk demonstrasi skalabilitas.
+    with db_connection() as conn:
         cur = conn.execute(
             "UPDATE produk SET stok = stok - 1 WHERE id = 1 AND stok > 0"
         )
@@ -50,7 +62,7 @@ def process_order():
         ).fetchone()[0]
         return {
             "status": "ok",
-            "invoice": f"INV-OK-{random.randint(10000, 99999)}",
+            "invoice": "INV-OK-" + uuid.uuid4().hex[:10].upper(),
             "sisa_stok": remaining,
         }
 
@@ -59,7 +71,7 @@ async def payment_worker(queue: asyncio.Queue):
     while True:
         req, future = await queue.get()
         try:
-            # Simulasi proses pembayaran tanpa memblokir event loop.
+            # Jeda kecil untuk merepresentasikan proses transaksi.
             await asyncio.sleep(0.01)
             result = await asyncio.to_thread(process_order)
             if not future.done():
@@ -75,11 +87,8 @@ async def payment_worker(queue: asyncio.Queue):
 async def lifespan(app: FastAPI):
     global order_queue
     init_db()
-    order_queue = asyncio.Queue()
-    workers = [
-        asyncio.create_task(payment_worker(order_queue))
-        for _ in range(WORKER_COUNT)
-    ]
+    order_queue = asyncio.Queue(maxsize=QUEUE_LIMIT)
+    workers = [asyncio.create_task(payment_worker(order_queue)) for _ in range(WORKER_COUNT)]
     yield
     for worker in workers:
         worker.cancel()
@@ -87,27 +96,42 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="NUSA WEAR - Server Skalabel",
-    description="Simulasi antrean transaksi, SQLite WAL, dan atomic stock update.",
+    title="NUSA WEAR - Backend Skalabilitas",
+    description="Demo antrean transaksi, worker, SQLite WAL, dan pengurangan stok atomik.",
     lifespan=lifespan,
 )
 
+# Atur FRONTEND_ORIGINS di Render bila ingin membatasi asal permintaan.
+# Contoh: https://username.github.io,https://username.github.io/web_rpl
+origins_env = os.getenv("FRONTEND_ORIGINS", "*")
+allowed_origins = [x.strip() for x in origins_env.split(",") if x.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
+
+
+@app.get("/")
+async def root():
+    return {"service": "NUSA WEAR API", "status": "online", "docs": "/docs"}
 
 
 @app.get("/api/health")
 async def health():
+    # Cek DB juga agar health check memastikan database dapat dibaca.
+    def check_db():
+        with db_connection() as conn:
+            conn.execute("SELECT 1").fetchone()
+    await asyncio.to_thread(check_db)
     return {"status": "ok", "message": "Backend NUSA WEAR aktif"}
 
 
 def read_stock():
-    with get_db() as conn:
-        return conn.execute("SELECT stok FROM produk WHERE id = 1").fetchone()[0]
+    with db_connection() as conn:
+        row = conn.execute("SELECT stok FROM produk WHERE id = 1").fetchone()
+        return row[0] if row else 0
 
 
 @app.get("/api/stock")
@@ -118,23 +142,28 @@ async def stock():
 @app.post("/api/reset")
 async def reset():
     try:
-        with get_db() as conn:
-            conn.execute(
-                "INSERT INTO produk (id, stok) VALUES (1, 1000) "
-                "ON CONFLICT(id) DO UPDATE SET stok = excluded.stok"
-            )
-        return {"message": "Database skalabel di-reset (stok tersedia = 1000)."}
+        def do_reset():
+            with db_connection() as conn:
+                conn.execute(
+                    "INSERT INTO produk (id, stok) VALUES (1, 1000) "
+                    "ON CONFLICT(id) DO UPDATE SET stok = excluded.stok"
+                )
+        await asyncio.to_thread(do_reset)
+        return {"message": "Database di-reset. Stok simulasi tersedia = 1000."}
     except sqlite3.Error as exc:
         raise HTTPException(status_code=500, detail=f"Gagal reset database: {exc}")
 
 
 @app.post("/api/checkout")
-async def checkout_sukses(req: OrderReq):
+async def checkout(req: OrderReq):
     if order_queue is None:
         raise HTTPException(status_code=503, detail="Server sedang memulai.")
     loop = asyncio.get_running_loop()
     future = loop.create_future()
-    await order_queue.put((req, future))
+    try:
+        order_queue.put_nowait((req, future))
+    except asyncio.QueueFull:
+        raise HTTPException(status_code=503, detail="Antrean sedang penuh. Silakan coba lagi.")
     try:
         result = await future
     except Exception as exc:
@@ -146,4 +175,4 @@ async def checkout_sukses(req: OrderReq):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("server_sukses:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("server_sukses:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

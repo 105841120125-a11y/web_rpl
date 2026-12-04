@@ -15,8 +15,13 @@ const P = [
 ];
 const CATS = ["Semua","Kaos","Lengan Panjang","Hoodie"];
 const FREE_SHIP_MIN = 500000;
-// Ubah nilai ini jika backend berjalan di komputer/server lain.
-const API_URL = window.NUSA_API_URL || "http://127.0.0.1:8000";
+// Saat lokal, gunakan localhost. Setelah backend online, isi URL Render di bawah ini.
+// Contoh: https://nusawear-api.onrender.com (tanpa garis miring di akhir)
+const BACKEND_ONLINE_URL = "https://GANTI-DENGAN-URL-BACKEND.onrender.com";
+const IS_LOCAL = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const API_URL = (window.NUSA_API_URL || (IS_LOCAL
+  ? "http://127.0.0.1:8000"
+  : BACKEND_ONLINE_URL)).replace(/\/$/, "");
 
 /* ============ PENYIMPANAN (localStorage) ============ */
 const store = {
@@ -225,7 +230,7 @@ $("pay").onclick = async () => {
     cart = {}; drawCart(); drawOrders();
     show("mCheckout", false); showReceipt(o, true);
   } catch (err) {
-    alert("Transaksi Gagal: " + err.message + "\n(Pastikan server Python sudah berjalan di port 8000)");
+    alert("Transaksi Gagal: " + err.message + "\nPeriksa koneksi backend: " + API_URL + "\nJika website dibuka dari GitHub Pages, pastikan URL backend online sudah diatur di app.js.");
   } finally {
     btn.disabled = false; btn.textContent = "Buat Pesanan";
   }
@@ -334,7 +339,7 @@ $("btnResetDb").onclick = async () => {
     $("simLog").textContent = d.message || "Database berhasil di-reset.";
   } catch (e) {
     $("simLog").textContent =
-      `Gagal terhubung ke backend: ${e.message}. Pastikan server Python berjalan di port 8000.`;
+      `Gagal terhubung ke backend: ${e.message}. Periksa URL backend: ${API_URL}.` ;
   } finally {
     btn.disabled = false;
   }

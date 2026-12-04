@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: nusawear-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server_sukses:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: WORKER_COUNT
+        value: 4
+      - key: QUEUE_LIMIT
+        value: 2000
+      - key: FRONTEND_ORIGINS
+        value: "*"
