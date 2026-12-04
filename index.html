@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NUSA WEAR — Toko Baju Online</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="#">NUSA<span>WEAR</span></a>
+  <div>
+    <a class="btn alt" href="#simulasi" style="margin-right:6px">Uji Skalabilitas</a>
+    <button class="btn alt" id="openOrders">Pesanan Saya (<span id="ordCnt">0</span>)</button>
+    <button class="btn" id="openCart">Keranjang (<span id="cnt">0</span>)</button>
+  </div>
+</header>
+
+<div class="hero">
+  <div>
+    <h1>Pakaian nyaman, <em>gaya tanpa ribet.</em></h1>
+    <p>Koleksi kaos, lengan panjang, dan hoodie dengan bahan adem dan potongan rapi untuk keseharianmu.</p>
+    <p><a class="btn" href="#produk">Lihat koleksi</a></p>
+  </div>
+  <div class="hbox" id="heroImg"></div>
+</div>
+
+<section id="produk">
+  <h2 style="font-size:40px">Koleksi Kami</h2>
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section>
+  <div class="feat">
+    <div><b>Bahan Premium</b>Cotton combed 24s yang lembut dan adem.</div>
+    <div><b>Gratis Ongkir</b>Untuk belanja di atas Rp 500.000.</div>
+    <div><b>Retur 7 Hari</b>Salah ukuran? Tukar dengan mudah.</div>
+  </div>
+</section>
+
+<!-- Panel Simulasi Skalabilitas -->
+<section id="simulasi" style="border-top:1px solid var(--line)">
+  <h2 style="font-size:32px;margin-bottom:8px">Panel Uji Skalabilitas (Traffic Spike)</h2>
+  <p style="color:var(--mut);margin-bottom:18px">Simulasikan lonjakan pengguna bersamaan saat Flash Sale tanpa membatasi akses user.</p>
+  
+  <div class="card" style="padding:20px">
+    <div class="two">
+      <div>
+        <label>Jumlah Pengguna Bersamaan (Concurrent Users)</label>
+        <input id="simUsers" type="number" value="100" min="10" max="1000">
+      </div>
+      <div>
+        <label>Target Server</label>
+        <input id="simHost" value="http://127.0.0.1:8000" readonly>
+      </div>
+    </div>
+    <div class="row" style="margin-top:16px;justify-content:flex-start;gap:12px">
+      <button type="button" class="btn" id="btnSpike">Jalankan Traffic Spike</button>
+      <button type="button" class="btn alt" id="btnResetDb">Reset Stok & Database</button>
+    </div>
+
+    <div class="feat" style="margin-top:20px">
+      <div><b id="statOk" style="color:var(--acc)">0</b>Request Sukses</div>
+      <div><b id="statErr" style="color:#d6453d">0</b>Request Gagal / Error</div>
+      <div><b id="statTime">0 ms</b>Total Waktu Proses</div>
+    </div>
+    <div id="simLog" class="rc" style="max-height:180px;overflow:auto;background:var(--bg);padding:12px;border-radius:10px;margin-top:14px">Siap menjalankan simulasi...</div>
+  </div>
+</section>
+
+<footer>© 2026 NUSA WEAR. Proyek demo Perangkat Lunak Skalabilitas, transaksi disimulasikan di server.</footer>
+
+<!-- Keranjang -->
+<div id="shade"></div>
+<aside id="cart">
+  <div class="row"><h2>Keranjang</h2><button class="btn alt" id="closeCart">Tutup</button></div>
+  <div id="items"></div>
+  <div class="row" style="margin:14px 0"><b>Subtotal</b><b id="sub">Rp 0</b></div>
+  <button class="btn" id="toCheckout">Lanjut ke Checkout</button>
+</aside>
+
+<!-- Checkout -->
+<div class="modal" id="mCheckout"><div class="box">
+  <div class="row"><h2>Checkout</h2><button class="btn alt" data-close="mCheckout">Batal</button></div>
+  <div class="two">
+    <div><label>Nama lengkap</label><input id="fName"><div class="err" id="eName"></div></div>
+    <div><label>No. WhatsApp</label><input id="fTel" inputmode="tel" placeholder="08xxxxxxxxxx"><div class="err" id="eTel"></div></div>
+  </div>
+  <label>Email (opsional)</label><input id="fMail" type="email">
+  <label>Alamat lengkap</label><textarea id="fAddr" rows="3"></textarea><div class="err" id="eAddr"></div>
+  <div class="two">
+    <div><label>Kota</label><input id="fCity"><div class="err" id="eCity"></div></div>
+    <div><label>Kode pos</label><input id="fZip" inputmode="numeric"></div>
+  </div>
+  <div class="two">
+    <div><label>Pengiriman</label>
+      <select id="fShip"><option value="15000">Reguler (3–5 hari) — Rp 15.000</option><option value="30000">Express (1–2 hari) — Rp 30.000</option></select></div>
+    <div><label>Pembayaran</label>
+      <select id="fPay"><option>Transfer Bank BCA</option><option>QRIS</option><option>GoPay / OVO</option><option>COD (Bayar di tempat)</option></select></div>
+  </div>
+  <label>Catatan (opsional)</label><input id="fNote">
+  <div class="sum" id="coSum"></div>
+  <p style="margin:16px 0 0"><button class="btn" id="pay" style="width:100%">Buat Pesanan</button></p>
+</div></div>
+
+<!-- Bukti transaksi -->
+<div class="modal" id="mReceipt"><div class="box" id="rcpt">
+  <div class="ok">✓</div>
+  <h2 style="text-align:center" id="rcTitle">Pesanan Berhasil!</h2>
+  <p style="text-align:center;color:var(--mut);margin-top:4px">Simpan bukti transaksi ini.</p>
+  <div class="rc" id="rcBody"></div>
+  <div class="row noprint" style="margin-top:18px"><button class="btn alt" id="print">Cetak / Simpan PDF</button><button class="btn" data-close="mReceipt">Tutup</button></div>
+</div></div>
+
+<!-- Riwayat pesanan -->
+<div class="modal" id="mOrders"><div class="box">
+  <div class="row"><h2>Pesanan Saya</h2><button class="btn alt" data-close="mOrders">Tutup</button></div>
+  <div id="ordList"></div>
+  <p style="margin:16px 0 0"><button class="btn alt" id="clearOrders">Hapus semua riwayat</button></p>
+</div></div>
+
+<div id="toast"></div>
+<script src="app.js" defer></script>
+</body>
+</html>
