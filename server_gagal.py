@@ -43,6 +43,16 @@ def health():
     return {"status": "ok", "message": "Backend NUSA WEAR aktif (mode gagal)"}
 
 
+@app.get("/api/stock")
+def stock():
+    conn = sqlite3.connect(DB_PATH, timeout=5.0)
+    try:
+        row = conn.execute("SELECT stok FROM produk WHERE id=1").fetchone()
+        return {"stok": row[0] if row else 0}
+    finally:
+        conn.close()
+
+
 @app.post("/api/reset")
 def reset():
     with sqlite3.connect(DB_PATH, timeout=5.0) as conn:
@@ -55,29 +65,38 @@ def reset():
 
 @app.post("/api/checkout")
 def checkout_gagal(req: OrderReq):
+    conn = None
     try:
-        # Sengaja dibuat sinkron dan timeout singkat untuk memperlihatkan masalah skalabilitas.
+        # Sengaja dibuat sinkron dengan timeout singkat untuk memperlihatkan masalah skalabilitas.
         conn = sqlite3.connect(DB_PATH, timeout=0.05)
         cur = conn.cursor()
+
+        # Transaksi mengambil kunci tulis lebih dulu dan menahannya selama
+        # pemrosesan pembayaran. Request lain yang datang bersamaan tidak bisa
+        # menulis dan akan timeout (Database Locked).
+        cur.execute("BEGIN IMMEDIATE")
+
         stok_row = cur.execute("SELECT stok FROM produk WHERE id=1").fetchone()
         if not stok_row or stok_row[0] <= 0:
-            conn.close()
+            conn.rollback()
             raise HTTPException(status_code=400, detail="Stok habis.")
 
-        time.sleep(0.15)
+        time.sleep(0.15)  # simulasi proses pembayaran yang lambat
+
         cur.execute("UPDATE produk SET stok = ? WHERE id=1", (stok_row[0] - 1,))
         conn.commit()
-        remaining = stok_row[0] - 1
-        conn.close()
         return {
             "invoice": f"INV-FAIL-{random.randint(10000, 99999)}",
-            "sisa_stok": remaining,
+            "sisa_stok": stok_row[0] - 1,
         }
     except sqlite3.OperationalError as exc:
         raise HTTPException(
             status_code=500,
             detail=f"Database Locked / Timeout ({exc})",
         )
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 if __name__ == "__main__":

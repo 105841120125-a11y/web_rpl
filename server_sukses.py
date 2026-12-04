@@ -105,6 +105,16 @@ async def health():
     return {"status": "ok", "message": "Backend NUSA WEAR aktif"}
 
 
+def read_stock():
+    with get_db() as conn:
+        return conn.execute("SELECT stok FROM produk WHERE id = 1").fetchone()[0]
+
+
+@app.get("/api/stock")
+async def stock():
+    return {"stok": await asyncio.to_thread(read_stock)}
+
+
 @app.post("/api/reset")
 async def reset():
     try:
